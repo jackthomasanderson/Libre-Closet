@@ -66,6 +66,26 @@ export class OutfitService {
     return outfit;
   }
 
+  /**
+   * Only garments owned by the requesting user (or ownerless ones in no-auth
+   * mode) may be attached to an outfit; anything else would expose another
+   * user's garment names and photos.
+   */
+  private async findOwnedGarments(
+    garmentIds: number[],
+    userId?: number,
+  ): Promise<Garment[]> {
+    const garments = await this.garmentRepository.find({
+      id: { $in: garmentIds },
+      owner: userId != null ? { id: userId } : null,
+    });
+    const found = new Set(garments.map((g) => g.id));
+    if (garmentIds.some((id) => !found.has(id))) {
+      throw new ForbiddenException();
+    }
+    return garments;
+  }
+
   async create(dto: CreateOutfitDto, userId?: number): Promise<Outfit> {
     const outfit = this.outfitRepository.create({
       name: dto.name,
@@ -79,9 +99,7 @@ export class OutfitService {
         .filter((id): id is number => id !== null) ?? [];
 
     if (garmentIds.length) {
-      const garments = await this.garmentRepository.find({
-        id: { $in: garmentIds },
-      });
+      const garments = await this.findOwnedGarments(garmentIds, userId);
       outfit.garments.set(garments);
     }
 
@@ -111,9 +129,7 @@ export class OutfitService {
       const garmentIds = dto.slots
         .map((s) => s.garmentId)
         .filter((id): id is number => id !== null);
-      const garments = await this.garmentRepository.find({
-        id: { $in: garmentIds },
-      });
+      const garments = await this.findOwnedGarments(garmentIds, userId);
       outfit.garments.set(garments);
     }
 
